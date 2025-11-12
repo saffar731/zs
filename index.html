@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D White House Zombie Shooter</title>
+    <!-- Load Three.js library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/PointerLockControls.js"></script>
+    <style>
+        /* Base styling for the game environment */
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #000;
+        }
+        canvas {
+            display: block;
+        }
+        /* HUD (Heads-Up Display) */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 10px;
+            box-sizing: border-box;
+            color: #fff;
+            text-shadow: 0 0 5px rgba(255, 0, 0, 0.7);
+            user-select: none;
+            pointer-events: none; /* Allows mouse events to pass through to the canvas */
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+        }
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+        .stat-card {
+            background: rgba(0, 0, 0, 0.6);
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid #ff0000;
+            font-size: 1.1rem;
+            min-width: 150px;
+            text-align: center;
+        }
+        #center-crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 10px;
+            height: 10px;
+            margin-top: -5px;
+            margin-left: -5px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.8);
+            border: 2px solid red;
+            pointer-events: none;
+            z-index: 11;
+        }
+        #message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.85);
+            color: #fff;
+            padding: 25px 40px;
+            border-radius: 12px;
+            border: 3px solid #ff4444;
+            text-align: center;
+            font-size: 1.5rem;
+            display: none;
+            z-index: 20;
+        }
+        #controls-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 30;
+        }
+        #controls-overlay button {
+            background-color: #ff0000;
+            color: white;
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(255, 0, 0, 0.5);
+            transition: background-color 0.2s;
+        }
+        #controls-overlay button:hover {
+            background-color: #cc0000;
+        }
+        .control-text {
+            max-width: 400px;
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 1rem;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+        }
+        #smoke-button {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            padding: 15px 20px;
+            font-size: 1rem;
+            background-color: #555;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            pointer-events: auto; /* Re-enable pointer events for the button */
+            z-index: 15;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+            transition: background-color 0.1s, transform 0.1s;
+        }
+        #smoke-button:hover:not(:disabled) {
+            background-color: #777;
+            transform: scale(1.05);
+        }
+        #smoke-button:disabled {
+            background-color: #333;
+            color: #aaa;
+            cursor: not-allowed;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 600px) {
+            .stat-card {
+                padding: 6px 8px;
+                font-size: 0.9rem;
+                min-width: unset;
+            }
+            #hud {
+                padding: 5px;
+            }
+            .control-text {
+                font-size: 0.9rem;
+            }
+            #smoke-button {
+                bottom: 10px;
+                right: 10px;
+                padding: 10px 15px;
+                font-size: 0.9rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Heads Up Display (HUD) -->
+    <div id="hud">
+        <div class="hud-row">
+            <div id="health-card" class="stat-card">HEALTH: 100%</div>
+            <div id="lives-card" class="stat-card">LIVES: 3</div>
+        </div>
+        <div class="hud-row">
+            <div id="score-card" class="stat-card">SCORE: 0</div>
+            <div id="kills-card" class="stat-card">KILLS: 0</div>
+        </div>
+    </div>
+
+    <!-- Center Crosshair -->
+    <div id="center-crosshair"></div>
+
+    <!-- Message Box for game events (like Game Over) -->
+    <div id="message-box"></div>
+
+    <!-- Smoke Bomb Button -->
+    <button id="smoke-button" disabled>SMOKE BOMB (Ready)</button>
+
+    <!-- Controls Overlay to start the game and explain controls -->
+    <div id="controls-overlay">
+        <h1>3D Zombie Shooter: White House Outbreak</h1>
+        <div class="control-text">
+            <p><strong>OBJECTIVE:</strong> Survive the endless zombie horde!</p>
+            <p><strong>CONTROLS (Desktop):</strong></p>
+            <ul>
+                <li>**Start:** Click the button below to lock the mouse cursor and begin.</li>
+                <li>**Movement:** **W/A/S/D** or **Arrow Keys**</li>
+                <li>**Aim:** **Mouse Movement**</li>
+                <li>**Shoot:** **Left Mouse Click**</li>
+                <li>**Smoke Bomb:** **Spacebar** or click the button (20s cooldown)</li>
+            </ul>
+            <p>Mobile players must use a Bluetooth/virtual controller for movement and aiming. Tap the screen to shoot.</p>
+        </div>
+        <button id="start-button">START GAME</button>
+    </div>
+
+    <script>
+        // --- Game Setup Variables ---
+        let scene, camera, renderer, controls;
+        let clock = new THREE.Clock();
+        let gameState = {
+            score: 0,
+            lives: 3,
+            health: 100,
+            kills: 0,
+            isGameOver: false,
+            gameActive: false,
+            lastScoreTime: 0,
+            smokeCooldown: 0,
+            smokeMaxCooldown: 20000, // 20 seconds
+            isSmoked: false
+        };
+
+        const zombies = [];
+        const bullets = [];
+        const movementSpeed = 0.5;
+        const zombieSpawnRate = 3000; // Spawn every 3 seconds
+        let lastZombieSpawn = 0;
+
+        // Global constant for app ID and Firebase config
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+        // --- Utility Functions ---
+
+        /**
+         * Updates the text in the HUD elements.
+         */
+        function updateHUD() {
+            document.getElementById('score-card').textContent = `SCORE: ${gameState.score}`;
+            document.getElementById('lives-card').textContent = `LIVES: ${gameState.lives}`;
+            document.getElementById('health-card').textContent = `HEALTH: ${gameState.health}%`;
+            document.getElementById('kills-card').textContent = `KILLS: ${gameState.kills}`;
+
+            const smokeButton = document.getElementById('smoke-button');
+            const remaining = Math.ceil(gameState.smokeCooldown / 1000);
+
+            if (gameState.smokeCooldown > 0) {
+                smokeButton.textContent = `SMOKE BOMB (${remaining}s)`;
+                smokeButton.disabled = true;
+            } else {
+                smokeButton.textContent = 'SMOKE BOMB (Ready)';
+                smokeButton.disabled = false;
+            }
+        }
+
+        /**
+         * Displays a message box and stops the game loop.
+         * @param {string} title - The title of the message.
+         * @param {string} message - The main content of the message.
+         */
+        function showMessage(title, message) {
+            gameState.isGameOver = true;
+            const box = document.getElementById('message-box');
+            box.innerHTML = `<h2>${title}</h2><p>${message}</p><button onclick="window.location.reload()" style="margin-top: 20px; padding: 10px 20px; background-color: #ff0000; color: white; border: none; border-radius: 5px; cursor: pointer;">RESTART</button>`;
+            box.style.display = 'block';
+            controls.unlock();
+            document.getElementById('center-crosshair').style.display = 'none';
+            document.getElementById('smoke-button').style.display = 'none';
+        }
+
+        /**
+         * Initializes the Three.js scene, camera, and renderer.
+         */
+        function init() {
+            // Scene
+            scene = new THREE.Scene();
+            scene.fog = new THREE.Fog(0x333333, 10, 50);
+
+            // Camera (First Person View)
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.y = 1.7; // Standard human height
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setClearColor(0x333333);
+            document.body.appendChild(renderer.domElement);
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0x404040, 3); // Soft white light
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
+            directionalLight.position.set(50, 100, 50);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+
+            // Controls (PointerLockControls for FPS view)
+            controls = new THREE.PointerLockControls(camera, document.body);
+            controls.sensitivityX = 0.5; // Adjusted for better aiming
+            controls.sensitivityY = 0.5;
+
+            // Environment: White House Area (Simplified)
+            createGround();
+            createWhiteHouseProxy();
+            createAK46();
+
+            // Event Listeners
+            window.addEventListener('resize', onWindowResize, false);
+            document.getElementById('start-button').addEventListener('click', startGame);
+            document.addEventListener('click', shoot, false);
+            document.addEventListener('keydown', onKeyDown, false);
+            document.getElementById('smoke-button').addEventListener('click', activateSmokeBomb);
+
+            // Initialize HUD
+            updateHUD();
+        }
+
+        /**
+         * Handles window resizing to maintain aspect ratio.
+         */
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        /**
+         * Creates a large green ground plane.
+         */
+        function createGround() {
+            const geometry = new THREE.PlaneGeometry(200, 200);
+            const material = new THREE.MeshLambertMaterial({ color: 0x228b22 }); // Forest Green
+            const ground = new THREE.Mesh(geometry, material);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+        }
+
+        /**
+         * Creates a simple structure representing the White House in the distance.
+         */
+        function createWhiteHouseProxy() {
+            const geometry = new THREE.BoxGeometry(30, 15, 10);
+            const material = new THREE.MeshLambertMaterial({ color: 0xeeeeee }); // White/Gray
+            const house = new THREE.Mesh(geometry, material);
+            house.position.set(0, 7.5, -40);
+            house.castShadow = true;
+            house.receiveShadow = true;
+
+            // Add columns for aesthetic
+            for (let i = -10; i <= 10; i += 5) {
+                const column = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.5, 0.5, 10, 16),
+                    new THREE.MeshLambertMaterial({ color: 0xcccccc })
+                );
+                column.position.set(i, 5, -35);
+                house.add(column);
+            }
+            scene.add(house);
+        }
+
+        // --- Player and Weapon ---
+
+        let ak46;
+        /**
+         * Creates a simple AK-46 proxy model attached to the camera.
+         */
+        function createAK46() {
+            const barrel = new THREE.BoxGeometry(0.1, 0.1, 1);
+            const stock = new THREE.BoxGeometry(0.1, 0.3, 0.5);
+            const body = new THREE.BoxGeometry(0.2, 0.2, 0.8);
+            const material = new THREE.MeshPhongMaterial({ color: 0x663300 });
+
+            const barrelMesh = new THREE.Mesh(barrel, material);
+            barrelMesh.position.set(0, 0, -0.5);
+
+            const bodyMesh = new THREE.Mesh(body, material);
+            bodyMesh.position.set(0, 0, 0);
+
+            ak46 = new THREE.Group();
+            ak46.add(barrelMesh, bodyMesh);
+
+            // Position relative to the camera
+            ak46.position.set(0.6, -0.4, -0.8);
+            camera.add(ak46);
+        }
+
+        /**
+         * Shoots a bullet (raycast) in the direction the camera is facing.
+         */
+        function shoot(event) {
+            if (!gameState.gameActive || gameState.isGameOver || controls.isLocked === false) return;
+            if (event.target.id === 'smoke-button') return; // Ignore if clicking the button
+
+            // Simple recoil effect
+            ak46.position.z += 0.05;
+            setTimeout(() => { ak46.position.z -= 0.05; }, 100);
+
+            // Raycasting logic for hit detection
+            const raycaster = new THREE.Raycaster();
+            const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            raycaster.set(camera.position, direction);
+
+            const intersects = raycaster.intersectObjects(zombies);
+
+            if (intersects.length > 0) {
+                const zombieMesh = intersects[0].object;
+                zombieMesh.health -= 50; // Takes two shots to kill a zombie
+
+                // Visual hit feedback: briefly change color
+                zombieMesh.material.color.setHex(0xff0000);
+                setTimeout(() => {
+                    zombieMesh.material.color.setHex(0x00ff00);
+                }, 100);
+
+                if (zombieMesh.health <= 0) {
+                    // Zombie kill
+                    scene.remove(zombieMesh);
+                    const index = zombies.indexOf(zombieMesh);
+                    if (index > -1) {
+                        zombies.splice(index, 1);
+                    }
+                    gameState.score += 500;
+                    gameState.kills += 1;
+                }
+            }
+
+            // Create a temporary bullet indicator (small sphere) for visual feedback
+            const bullet = new THREE.Mesh(
+                new THREE.SphereGeometry(0.05, 8, 8),
+                new THREE.MeshBasicMaterial({ color: 0xffff00 })
+            );
+            bullet.position.copy(camera.position);
+            bullet.ray = direction;
+            scene.add(bullet);
+            bullets.push(bullet);
+
+            updateHUD();
+        }
+
+        // --- Zombie Logic ---
+
+        /**
+         * Creates and adds a zombie to the scene.
+         */
+        function createZombie() {
+            // Simple zombie geometry (Cylinder for body, Sphere for head)
+            const body = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.5, 0.5, 2, 16),
+                new THREE.MeshLambertMaterial({ color: 0x00ff00 }) // Green
+            );
+            const head = new THREE.Mesh(
+                new THREE.SphereGeometry(0.5, 16, 16),
+                new THREE.MeshLambertMaterial({ color: 0x8b0000 }) // Dark Red
+            );
+
+            body.add(head);
+            head.position.y = 1.5;
+
+            // Randomize spawn position far from the center (player)
+            let x = (Math.random() - 0.5) * 100;
+            let z = (Math.random() - 0.5) * 100;
+            const distance = 30; // Min distance from player
+
+            if (Math.abs(x) < distance) x = x < 0 ? -distance : distance;
+            if (Math.abs(z) < distance) z = z < 0 ? -distance : distance;
+
+            body.position.set(x, 1, z);
+            body.health = 100;
+            body.speed = 0.01 + Math.random() * 0.01; // Varying speeds
+            body.isZombie = true; // Flag for collision detection
+
+            zombies.push(body);
+            scene.add(body);
+        }
+
+        /**
+         * Moves all zombies towards the player and checks for collisions.
+         * @param {number} delta - Time elapsed since last frame.
+         */
+        function updateZombies(delta) {
+            const playerPos = camera.position.clone();
+
+            for (let i = zombies.length - 1; i >= 0; i--) {
+                const zombie = zombies[i];
+                if (!zombie) continue;
+
+                // 1. Movement
+                const zombiePos = zombie.position.clone();
+                zombie.lookAt(playerPos);
+                // Move towards the player
+                const direction = new THREE.Vector3().subVectors(playerPos, zombiePos).normalize();
+                const actualSpeed = gameState.isSmoked ? zombie.speed * 0.1 : zombie.speed; // Slow down during smoke
+                zombie.position.addScaledVector(direction, actualSpeed * delta * 60);
+
+                // 2. Collision and Damage
+                const distance = zombie.position.distanceTo(playerPos);
+                if (distance < 1.5) { // Zombie reached the player
+                    gameState.health -= 5;
+                    if (gameState.health <= 0) {
+                        gameState.lives -= 1;
+                        gameState.health = 100;
+                        if (gameState.lives <= 0) {
+                            showMessage("GAME OVER", `You were overrun! Kills: ${gameState.kills}, Final Score: ${gameState.score}`);
+                            return;
+                        }
+                    }
+                    // Knock back the player slightly
+                    camera.position.addScaledVector(direction, -1);
+                }
+
+                // 3. Keep zombie above ground
+                zombie.position.y = 1;
+            }
+        }
+
+        /**
+         * Updates the position of all active bullets.
+         */
+        function updateBullets() {
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const bullet = bullets[i];
+                bullet.position.addScaledVector(bullet.ray, 1.5); // Fast bullet speed
+
+                // Remove bullet if too far away
+                if (bullet.position.distanceTo(camera.position) > 50) {
+                    scene.remove(bullet);
+                    bullets.splice(i, 1);
+                }
+            }
+        }
+
+        // --- Smoke Bomb ---
+
+        let smokeMesh;
+        /**
+         * Activates the smoke bomb ability.
+         */
+        function activateSmokeBomb() {
+            if (!gameState.gameActive || gameState.smokeCooldown > 0) return;
+
+            gameState.isSmoked = true;
+            gameState.smokeCooldown = gameState.smokeMaxCooldown;
+
+            // Create the smoke visualization
+            const geometry = new THREE.SphereGeometry(20, 32, 32);
+            const material = new THREE.MeshBasicMaterial({
+                color: 0x888888,
+                transparent: true,
+                opacity: 0.5,
+                side: THREE.BackSide
+            });
+            smokeMesh = new THREE.Mesh(geometry, material);
+            smokeMesh.position.copy(camera.position);
+            scene.add(smokeMesh);
+
+            // Hide the gun for immersion
+            ak46.visible = false;
+
+            // Start the fade-out and disable smoke after a duration
+            const smokeDuration = 5000; // 5 seconds of smoke
+            setTimeout(() => {
+                // Fade out smoke
+                let opacity = 0.5;
+                const fadeInterval = setInterval(() => {
+                    opacity -= 0.1;
+                    smokeMesh.material.opacity = opacity;
+                    if (opacity <= 0) {
+                        clearInterval(fadeInterval);
+                        scene.remove(smokeMesh);
+                        smokeMesh = null;
+                        gameState.isSmoked = false;
+                        ak46.visible = true;
+                    }
+                }, 200);
+
+            }, smokeDuration);
+        }
+
+        /**
+         * Handles keyboard input for movement and abilities.
+         */
+        function onKeyDown(event) {
+            if (controls.isLocked === false) return;
+
+            switch (event.code) {
+                case 'Space':
+                    activateSmokeBomb();
+                    break;
+                case 'KeyW':
+                case 'ArrowUp':
+                    controls.moveForward(movementSpeed);
+                    break;
+                case 'KeyS':
+                case 'ArrowDown':
+                    controls.moveForward(-movementSpeed);
+                    break;
+                case 'KeyA':
+                case 'ArrowLeft':
+                    controls.moveRight(-movementSpeed);
+                    break;
+                case 'KeyD':
+                case 'ArrowRight':
+                    controls.moveRight(movementSpeed);
+                    break;
+            }
+        }
+
+        // --- Game Loop ---
+
+        /**
+         * The main game loop function.
+         */
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (gameState.isGameOver || controls.isLocked === false) {
+                renderer.render(scene, camera);
+                return;
+            }
+
+            const delta = clock.getDelta();
+            const elapsedTime = clock.getElapsedTime() * 1000; // in ms
+
+            // 1. Time-based Score Increase
+            if (elapsedTime - gameState.lastScoreTime > 1000) {
+                gameState.score += 10;
+                gameState.lastScoreTime = elapsedTime;
+            }
+
+            // 2. Zombie Spawning
+            if (elapsedTime - lastZombieSpawn > zombieSpawnRate) {
+                createZombie();
+                lastZombieSpawn = elapsedTime;
+            }
+
+            // 3. Update Game Entities
+            updateZombies(delta);
+            updateBullets();
+
+            // 4. Update Smoke Bomb state
+            if (gameState.smokeCooldown > 0) {
+                gameState.smokeCooldown -= delta * 1000;
+                if (gameState.smokeCooldown < 0) {
+                    gameState.smokeCooldown = 0;
+                }
+            }
+            if (smokeMesh) {
+                // Keep smoke centered on the player
+                smokeMesh.position.copy(camera.position);
+            }
+
+            // 5. Update HUD
+            updateHUD();
+
+            // 6. Render the scene
+            renderer.render(scene, camera);
+        }
+
+        /**
+         * Starts the game by hiding the overlay and locking the pointer.
+         */
+        function startGame() {
+            document.getElementById('controls-overlay').style.display = 'none';
+            controls.lock();
+            gameState.gameActive = true;
+            document.getElementById('center-crosshair').style.display = 'block';
+            document.getElementById('smoke-button').style.display = 'block';
+        }
+
+        // Start initialization and the animation loop
+        init();
+        animate(); // Call animate once to start the loop
+    </script>
+</body>
+</html>
